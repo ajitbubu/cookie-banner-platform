@@ -14,10 +14,13 @@ describe("export", () => {
     expect(JSON.parse(json).cookieName).toBe("cc_demo");
   });
 
-  it("init snippet loads the main bundle and calls init", () => {
+  it("init snippet is a single CDN script tag with data-config attribute", () => {
     const s = toInitSnippet(cfg);
     expect(s).toContain("cookie-consent.global.js");
-    expect(s).toContain("CookieConsent.init(");
+    expect(s).toContain("data-config='");
+    expect(s).not.toContain("CookieConsent.init(");
+    // Must be exactly one script tag (no separate inline init block)
+    expect(s.split("<script").length - 1).toBe(1);
   });
 
   it("GTM head snippet keeps the critical script order: bootstrap < GTM < SDK", () => {
@@ -30,5 +33,8 @@ describe("export", () => {
     expect(iGtm).toBeLessThan(iSdk);
     expect(head).toContain("GTM-ABC123");
     expect(body).toContain("GTM-ABC123");
+    // SDK init is now via data-config, not a separate inline script
+    expect(head).toContain("data-config='");
+    expect(head).not.toContain("CookieConsent.init(");
   });
 });

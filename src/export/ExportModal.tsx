@@ -85,7 +85,9 @@ export function ExportModal({ banner, onClose }: { banner: BannerRecord; onClose
         </div>
         <div className="flex items-center justify-between border-t border-gray-200 px-5 py-3">
           <span className="text-xs text-gray-500">
-            Place the snippet in your site's &lt;head&gt;, above your GTM tag.
+            {tab === "init" && "Place the script tag in your site's <head>."}
+            {tab === "gtm" && "Paste the <head> block above your GTM tag; paste the body block at the top of <body>."}
+            {tab === "json" && "Use this config object to call CookieConsent.init() programmatically."}
           </span>
           <div className="flex gap-2">
             <button

@@ -15,14 +15,13 @@ export function toConfigJson(config: Partial<CookieConsentConfig>): string {
   return JSON.stringify(clean, null, 2);
 }
 
-/** Minimal install: main bundle + init(). For sites without GTM. */
+/** Minimal install: single CDN tag with config embedded as a data attribute. */
 export function toInitSnippet(config: Partial<CookieConsentConfig>): string {
-  return `<script src="${SDK_CDN}/cookie-consent.global.js"></script>
-<script>
-  CookieConsent.init(${indent(toConfigJson(config), 2)});
-  // onConsent is code-only — add a callback here if you don't use GTM:
-  // CookieConsent.init({ ...config, onConsent: (categories) => { /* gate your scripts */ } });
-</script>`;
+  // onConsent is a function — stripped by toConfigJson, must be added in code if needed.
+  return `<script
+  src="${SDK_CDN}/cookie-consent.global.js"
+  data-config='${toConfigJson(config)}'
+></script>`;
 }
 
 /**
@@ -49,18 +48,9 @@ j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;
 f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${gtmId}');</script>
 
 <!-- 3. Consent banner SDK -->
-<script src="${SDK_CDN}/cookie-consent.global.js"></script>
-<script>CookieConsent.init(${indent(toConfigJson(config), 2)});</script>`;
+<script src="${SDK_CDN}/cookie-consent.global.js" data-config='${toConfigJson(config)}'></script>`;
   const body = `<!-- Google Tag Manager (noscript) -->
 <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=${gtmId}"
 height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>`;
   return { head, body };
-}
-
-function indent(s: string, n: number): string {
-  const pad = " ".repeat(n);
-  return s
-    .split("\n")
-    .map((line, i) => (i === 0 ? line : pad + line))
-    .join("\n");
 }
