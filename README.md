@@ -23,14 +23,15 @@ Full walkthrough: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).
  (theme/text/…)                          (origin-verified,     renders the banner
         │                                 consent reset each    you're editing)
         ▼ localStorage (versioned)        render, debounced)
- Export ──▶ config JSON · init snippet · GTM-ready <head> (bootstrap→GTM→SDK)
+ Install ─▶ consent-banner.js · config JSON · init snippet · GTM-ready <head> (bootstrap→GTM→SDK)
 ```
 
 - **Live preview** is the actual shipped SDK in an isolated iframe — what you see is what
   ships. The harness clears consent before each render so the banner always shows; toggle
   "Returning" to preview the post-consent floating button.
 - **Contrast badges** check WCAG AA on the *effective* colors as you pick them.
-- **Export** produces the config JSON, a minimal `init()` snippet, and the full GTM-ready
+- **Install** downloads `consent-banner.js`, one self-hosted file with the SDK and your settings.
+  This is the only script install that works until the SDK is published. It also shows the config JSON, a minimal `init()` snippet, and the full GTM-ready
   `<head>` block with the scripts in the correct order (bootstrap → GTM → SDK).
 - **Multiple banners** with rename / delete / JSON import / download.
 
@@ -64,7 +65,8 @@ semver range and drop the git URL.
 
 ## Status
 
-Built: editor shell, all panels (Theme, Text, Categories, GTM, Positioning, Presets),
+Built: websites list, guided start, accordion banner editor, sample page theme, cookies,
+settings, self-hosted install,
 live preview, export, multi-banner management, versioned store. SDK sourced from GitHub
 (builds from a clean clone). Not yet: CI + static deploy, full a11y audit, AI mockups,
 deferred code-review polish (returning-preview defaults, NaN-guard, live-update perf).

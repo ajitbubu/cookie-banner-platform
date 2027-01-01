@@ -1,35 +1,39 @@
-import { useMemo, useRef, useState } from "react";
+import { useState } from "react";
 import type { CookieConsentConfig } from "@ajitbubu/cookie-banner-sdk";
-import {
-  loadBanners,
-  saveBanners,
-  newBanner,
-  isUsingMemory,
-  parseImportedBanner,
-  type BannerRecord,
-} from "./store/banners";
-import { ThemePanel } from "./panels/ThemePanel";
-import { TextPanel } from "./panels/TextPanel";
+import { getChecks, type Check } from "./lib/checks";
 import { CategoriesPanel } from "./panels/CategoriesPanel";
-import { GtmPanel } from "./panels/GtmPanel";
-import { PositioningPanel } from "./panels/PositioningPanel";
-import { PresetsPanel } from "./panels/PresetsPanel";
-import { TemplatesPanel } from "./panels/TemplatesPanel";
-import { ExportModal } from "./export/ExportModal";
-import { PreviewPane } from "./preview/PreviewPane";
+import { Badge, Button, PageTitle } from "./panels/ui";
+import { AddWebsiteScreen } from "./screens/AddWebsiteScreen";
+import { BannerScreen, type BannerSection } from "./screens/BannerScreen";
+import { InstallScreen } from "./screens/InstallScreen";
+import { SettingsScreen } from "./screens/SettingsScreen";
+import { WebsitesScreen } from "./screens/WebsitesScreen";
+import { loadBanners, saveBanners, isUsingMemory, parseImportedBanner, type BannerRecord } from "./store/banners";
 
-const SECTIONS = ["Templates", "Theme", "Text & Labels", "Categories & Cookies", "GTM", "Positioning", "Presets"] as const;
-type Section = (typeof SECTIONS)[number];
+type Screen = "websites" | "add" | "banner" | "cookies" | "install" | "settings";
+
+export interface ScreenProps {
+  banner: BannerRecord;
+  onConfig: (patch: Partial<CookieConsentConfig>) => void;
+  onMeta: (patch: Partial<BannerRecord>) => void;
+}
+
+const NAV: { id: Screen; label: string; icon: string }[] = [
+  { id: "websites", label: "Websites", icon: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" },
+  { id: "banner", label: "Banner", icon: "M4 5h16v14H4zM4 14h16" },
+  { id: "cookies", label: "Cookies", icon: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" },
+  { id: "install", label: "Install", icon: "M12 4v11M7 10l5 5 5-5M5 20h14" },
+  { id: "settings", label: "Settings", icon: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4" },
+];
 
 export default function App() {
   const [banners, setBanners] = useState<BannerRecord[]>(() => loadBanners());
   const [activeId, setActiveId] = useState<string | null>(() => banners[0]?.id ?? null);
-  const [section, setSection] = useState<Section>("Templates");
-  const [exportOpen, setExportOpen] = useState(false);
+  const [screen, setScreen] = useState<Screen>("websites");
+  const [section, setSection] = useState<BannerSection | null>("style");
   const [importError, setImportError] = useState<string | null>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
 
-  const active = useMemo(() => banners.find((b) => b.id === activeId) ?? null, [banners, activeId]);
+  const active = banners.find((b) => b.id === activeId) ?? null;
 
   // Autosave model: every change writes through to localStorage. Functional
   // updates avoid stale-closure clobbering (e.g. async import landing after an
@@ -42,31 +46,21 @@ export default function App() {
     });
   }
 
-  function createBanner() {
-    const b = newBanner(`Banner ${banners.length + 1}`);
-    commit((prev) => [...prev, b]);
-    setActiveId(b.id);
-  }
-
-  function updateConfig(patch: Partial<CookieConsentConfig>) {
-    if (!activeId) return;
+  function updateActive(change: (b: BannerRecord) => BannerRecord) {
     commit((prev) =>
-      prev.map((b) =>
-        b.id === activeId
-          ? { ...b, config: { ...b.config, ...patch }, updatedAt: new Date().toISOString() }
-          : b,
-      ),
+      prev.map((b) => (b.id === activeId ? { ...change(b), updatedAt: new Date().toISOString() } : b)),
     );
   }
 
-  function updateMeta(patch: Partial<BannerRecord>) {
-    if (!activeId) return;
-    commit((prev) => prev.map((b) => (b.id === activeId ? { ...b, ...patch } : b)));
+  function open(id: string) {
+    setActiveId(id);
+    setSection("style");
+    setScreen("banner");
   }
 
-  function renameActive(name: string) {
-    if (!activeId) return;
-    commit((prev) => prev.map((b) => (b.id === activeId ? { ...b, name } : b)));
+  function addBanner(b: BannerRecord) {
+    commit((prev) => [...prev, b]);
+    open(b.id);
   }
 
   function deleteBanner(id: string) {
@@ -79,172 +73,96 @@ export default function App() {
     const reader = new FileReader();
     reader.onload = () => {
       const rec = parseImportedBanner(String(reader.result));
-      if (!rec) {
-        setImportError("Invalid banner file — expected JSON with a config.");
-        return;
-      }
-      commit((prev) => [...prev, rec]); // functional → no stale-closure clobber
-      setActiveId(rec.id);
+      if (rec) addBanner(rec);
+      else setImportError("This is not a banner file. Choose a JSON file that contains a config.");
     };
     reader.onerror = () => setImportError("Could not read the file.");
     reader.readAsText(file);
   }
 
-  // First-run: no saved banners yet.
-  if (banners.length === 0) return <EmptyState onCreate={createBanner} />;
+  function fix(id: Check["id"]) {
+    if (id === "address") return setScreen("settings");
+    if (id === "cookies") return setScreen("cookies");
+    setSection(id === "policy" ? "text" : "style");
+    setScreen("banner");
+  }
+
+  const shown: Screen = active ? screen : "add";
+  const inSite = active && shown !== "websites" && shown !== "add";
+  const todo = active ? getChecks(active).filter((c) => !c.ok).length : 0;
+  const props = active && {
+    banner: active,
+    onConfig: (patch: Partial<CookieConsentConfig>) =>
+      updateActive((b) => ({ ...b, config: { ...b.config, ...patch } })),
+    onMeta: (patch: Partial<BannerRecord>) => updateActive((b) => ({ ...b, ...patch })),
+  };
 
   return (
-    <div className="flex h-screen flex-col">
-      {/* Top bar */}
-      <header className="flex h-13 items-center justify-between border-b border-gray-200 bg-white px-4 py-2.5">
-        <div className="flex items-center gap-3">
-          <div className="text-[15px] font-bold">
-            🍪 Consent <span className="text-blue-600">Studio</span>
-          </div>
-          {active && (
-            <input
-              aria-label="Banner name"
-              value={active.name}
-              onChange={(e) => renameActive(e.target.value)}
-              className="rounded-md border border-transparent px-2 py-1 text-sm font-medium hover:border-gray-300 focus:border-gray-300 focus:outline-none"
-            />
-          )}
-        </div>
-        <div className="flex items-center gap-3">
-          <span className="text-xs text-gray-400">
-            {isUsingMemory() ? "Saved this session only" : "All changes saved"}
-          </span>
-          <button
-            onClick={() => setExportOpen(true)}
-            className="h-9 rounded-md bg-blue-600 px-3.5 text-sm font-semibold text-white hover:brightness-95"
-          >
-            Export
-          </button>
-        </div>
-      </header>
-
-      <div className="flex min-h-0 flex-1">
-        {/* Left: banners + section nav */}
-        <nav className="w-56 shrink-0 overflow-auto border-r border-gray-200 bg-white p-3.5">
-          <h4 className="mx-1 mb-1.5 mt-2 text-[10px] font-semibold uppercase tracking-wide text-gray-500">
-            Banners
-          </h4>
-          {banners.map((b) => (
-            <div
-              key={b.id}
-              className={`group mb-1.5 flex w-full items-center justify-between rounded-md border px-2.5 py-2 text-sm ${
-                b.id === activeId ? "border-blue-600 bg-blue-50" : "border-gray-200 hover:bg-gray-50"
-              }`}
-            >
-              <button onClick={() => setActiveId(b.id)} className="flex-1 truncate text-left">
-                {b.name}
-              </button>
+    <div className="flex h-screen flex-col-reverse md:flex-row">
+      {active && (
+        <nav aria-label="Main" className="flex shrink-0 justify-around gap-1 bg-rail p-1 md:w-[108px] md:flex-col md:justify-start md:px-2 md:py-5">
+          {NAV.map((n) => {
+            const on = n.id === shown || (n.id === "websites" && shown === "add");
+            return (
               <button
-                onClick={() => deleteBanner(b.id)}
-                aria-label={`Delete ${b.name}`}
-                title={`Delete ${b.name}`}
-                className="ml-1 rounded px-1 text-gray-300 hover:text-red-600 focus-visible:text-red-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
+                key={n.id}
+                type="button"
+                aria-current={on ? "page" : undefined}
+                onClick={() => setScreen(n.id)}
+                className={`flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1.5 rounded-lg text-xs font-medium text-white focus-visible:outline-white md:min-h-16 md:flex-none md:text-[13px] ${
+                  on ? "bg-tint-ink" : "hover:bg-white/10"
+                }`}
               >
-                ✕
+                <svg aria-hidden width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d={n.icon} />
+                </svg>
+                {n.label}
               </button>
-            </div>
-          ))}
-          <div className="flex gap-1.5">
-            <button
-              onClick={createBanner}
-              className="h-8 flex-1 rounded-md border border-dashed border-gray-300 text-sm font-semibold text-blue-600 hover:bg-blue-50"
-            >
-              + New
-            </button>
-            <button
-              onClick={() => fileInput.current?.click()}
-              className="h-8 flex-1 rounded-md border border-dashed border-gray-300 text-sm font-semibold text-gray-600 hover:bg-gray-50"
-            >
-              Import
-            </button>
-          </div>
-          <input
-            ref={fileInput}
-            type="file"
-            accept="application/json,.json"
-            className="hidden"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) importBanner(f);
-              e.target.value = "";
-            }}
-          />
-          {importError && <p className="mt-1.5 text-xs text-red-600">{importError}</p>}
-          <h4 className="mx-1 mb-1.5 mt-4 text-[10px] font-semibold uppercase tracking-wide text-gray-500">
-            Edit
-          </h4>
-          {SECTIONS.map((s) => (
-            <button
-              key={s}
-              aria-current={section === s ? "true" : undefined}
-              onClick={() => setSection(s)}
-              className={`mb-0.5 block w-full rounded-md px-2.5 py-2 text-left text-sm ${
-                section === s ? "bg-blue-50 font-semibold text-blue-600" : "text-gray-700 hover:bg-gray-50"
-              }`}
-            >
-              {s}
-            </button>
-          ))}
+            );
+          })}
         </nav>
-
-        {/* Center: active panel form */}
-        <main className="flex-1 overflow-auto bg-gray-50 px-6 py-5">
-          {active && (
-            <>
-              {section === "Templates" && <TemplatesPanel config={active.config} onChange={updateConfig} />}
-              {section === "Theme" && <ThemePanel config={active.config} onChange={updateConfig} />}
-              {section === "Text & Labels" && <TextPanel config={active.config} onChange={updateConfig} />}
-              {section === "Categories & Cookies" && (
-                <CategoriesPanel config={active.config} onChange={updateConfig} />
-              )}
-              {section === "GTM" && (
-                <GtmPanel
-                  config={active.config}
-                  gtmContainerId={active.gtmContainerId}
-                  onChange={updateConfig}
-                  onMeta={updateMeta}
+      )}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <header className="flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-line bg-white px-4 py-2.5 md:px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <strong className="truncate text-base font-semibold">{inSite ? active.name : "Consent Studio"}</strong>
+            {inSite && <Badge tone={todo ? "warn" : "ok"}>{todo ? `${todo} to Do` : "Ready"}</Badge>}
+          </div>
+          <div className="flex items-center gap-4">
+            <span className="text-xs text-muted">{isUsingMemory() ? "Saved this session only" : "Saved in this browser"}</span>
+            {inSite && shown !== "install" && <Button onClick={() => setScreen("install")}>Install</Button>}
+          </div>
+        </header>
+        {props && shown === "banner" ? (
+          <main className="flex min-h-0 flex-1 flex-col">
+            <BannerScreen key={active.id} {...props} section={section} onSection={setSection} />
+          </main>
+        ) : (
+          <main key={shown} className="min-h-0 flex-1 overflow-auto">
+            <div className={`flex max-w-[1100px] flex-col gap-6 px-4 pt-8 pb-12 md:px-8 ${shown === "add" ? "mx-auto" : ""}`}>
+              {shown === "add" && <AddWebsiteScreen onCreate={addBanner} onCancel={active ? () => setScreen("websites") : undefined} />}
+              {shown === "websites" && (
+                <WebsitesScreen
+                  banners={banners}
+                  importError={importError}
+                  onOpen={open}
+                  onAdd={() => setScreen("add")}
+                  onDelete={deleteBanner}
+                  onImport={importBanner}
                 />
               )}
-              {section === "Positioning" && <PositioningPanel config={active.config} onChange={updateConfig} />}
-              {section === "Presets" && <PresetsPanel config={active.config} onChange={updateConfig} />}
-            </>
-          )}
-        </main>
-
-        {/* Right: live preview */}
-        <aside className="w-[430px] shrink-0 border-l border-gray-200">
-          {active && <PreviewPane config={active.config} />}
-        </aside>
+              {props && shown === "cookies" && (
+                <>
+                  <PageTitle title="Cookies" sub="List the cookies your website sets. Visitors see them in the preferences window." />
+                  <CategoriesPanel config={props.banner.config} onChange={props.onConfig} />
+                </>
+              )}
+              {props && shown === "install" && <InstallScreen {...props} onFix={fix} />}
+              {props && shown === "settings" && <SettingsScreen {...props} />}
+            </div>
+          </main>
+        )}
       </div>
-
-      {exportOpen && active && <ExportModal banner={active} onClose={() => setExportOpen(false)} />}
     </div>
   );
 }
-
-function EmptyState({ onCreate }: { onCreate: () => void }) {
-  return (
-    <div className="flex h-screen flex-col items-center justify-center bg-gray-50 text-center">
-      <div className="text-4xl">🍪</div>
-      <h1 className="mt-3 text-xl font-bold">
-        Consent <span className="text-blue-600">Studio</span>
-      </h1>
-      <p className="mt-1 max-w-sm text-sm text-gray-500">
-        Design a cookie consent banner, preview the real thing live, and export a ready-to-paste
-        snippet. No account, nothing leaves your browser.
-      </p>
-      <button
-        onClick={onCreate}
-        className="mt-5 h-10 rounded-lg bg-blue-600 px-5 text-sm font-semibold text-white hover:brightness-95"
-      >
-        Create your first banner
-      </button>
-    </div>
-  );
-}
-

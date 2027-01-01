@@ -4,20 +4,29 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <style>
-      html, body { margin: 0; height: 100%; }
-      body { background: #fff; font-family: system-ui, sans-serif; }
-      /* Mock page content so the banner has a realistic backdrop. */
-      .mock { padding: 24px; }
-      .mock .bar { height: 10px; background: #eceef1; border-radius: 5px; margin: 14px 0; }
-      .mock .bar.s { width: 40%; } .mock .bar.m { width: 70%; }
+      html, body { margin: 0; min-height: 100%; }
+      body { background: var(--page-bg, #fff); color: var(--page-fg, #111827); font-family: var(--page-font, system-ui, sans-serif); }
+      /* Sample page so the banner has a realistic backdrop. Colors come from the page theme. */
+      .mock { max-width: 1040px; margin: 0 auto; padding: 24px; }
+      .mock nav { display: flex; align-items: center; justify-content: space-between; font-weight: 700; }
+      .mock .links { display: flex; gap: 16px; }
+      .mock .links i { width: 44px; height: 8px; border-radius: 4px; background: currentColor; opacity: .25; }
+      .mock h1 { max-width: 16ch; margin: 56px 0 16px; font-size: clamp(28px, 5vw, 48px); line-height: 1.1; }
+      .mock p { max-width: 52ch; margin: 0 0 24px; line-height: 1.6; opacity: .8; }
+      .mock .cta { display: inline-block; width: 132px; height: 44px; border-radius: 8px; background: var(--page-accent, #2563eb); }
+      .mock .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-top: 56px; }
+      .mock .cards i { height: 150px; border-radius: 12px; background: currentColor; opacity: .07; }
       #cc-error { display: none; position: fixed; inset: 0; align-items: center; justify-content: center;
         color: #6b7280; font-size: 13px; text-align: center; padding: 24px; }
     </style>
   </head>
   <body>
-    <div class="mock">
-      <div class="bar m"></div><div class="bar s"></div><div class="bar m"></div>
-      <div class="bar s"></div><div class="bar m"></div><div class="bar s"></div>
+    <div class="mock" aria-hidden="true">
+      <nav><span>Your Website</span><span class="links"><i></i><i></i><i></i></span></nav>
+      <h1>A sample page for your banner</h1>
+      <p>Your banner sits on top of a page like this one, so you can judge the two together.</p>
+      <span class="cta"></span>
+      <div class="cards"><i></i><i></i><i></i></div>
     </div>
     <div id="cc-error">Preview unavailable — the SDK bundle failed to load.</div>
     <script type="module" src="/src/preview/previewMain.ts"></script>

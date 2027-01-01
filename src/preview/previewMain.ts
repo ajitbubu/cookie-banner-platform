@@ -2,8 +2,13 @@
 // the real SDK banner. Resets consent before each init so the banner always shows
 // (eng-review TE2: destroy -> clear consent -> init). Verifies message origin.
 import { init, type CookieConsentInstance, type CookieConsentConfig } from "@ajitbubu/cookie-banner-sdk";
+import type { PageTheme } from "../pageThemes";
 
-type Msg = { type: "cc-config"; config: Partial<CookieConsentConfig>; state?: "banner" | "returning" };
+type Msg = { type: "cc-config"; config: Partial<CookieConsentConfig>; state?: "banner" | "returning"; page?: PageTheme };
+
+function paintPage(page: PageTheme) {
+  for (const [k, v] of Object.entries(page)) document.documentElement.style.setProperty(`--page-${k}`, v);
+}
 
 let instance: CookieConsentInstance | null = null;
 const ORIGIN = window.location.origin;
@@ -52,6 +57,7 @@ window.addEventListener("message", (e: MessageEvent) => {
   if (e.origin !== ORIGIN) return; // origin verification (TE2 hardening)
   const data = e.data as Msg | undefined;
   if (!data || data.type !== "cc-config") return;
+  if (data.page) paintPage(data.page);
   render(data.config, data.state ?? "banner");
 });
 

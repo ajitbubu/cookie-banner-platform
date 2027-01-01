@@ -48,10 +48,13 @@ lint does not run today. Typecheck + tests are the gate.
   Its types are the source of truth for the config model (`CookieConsentConfig`,
   `CategoryKey`, `CookieDef`). Import types from the package; never redeclare them.
 - State: `src/store/banners.ts` — versioned localStorage envelope, autosave, fail-safe load.
-- Panels: `src/panels/*` edit slices of the config; `App.tsx` owns state + section nav.
+- Screens: `src/screens/*` (Websites, Add Website, Banner, Install, Settings); `App.tsx` owns
+  state + navigation. Panels: `src/panels/*` edit slices of the config inside the screens.
+- `BannerRecord.siteUrl` and `pageTheme` are builder-only (preview/list); never export them.
 - Preview: `src/preview/*` — real SDK in an iframe via origin-verified `postMessage` + `update()`.
 - Export: `src/lib/export.ts` — init snippet, GTM `<head>` block, config JSON, and the
-  **platform** thin-stub snippet (`toPlatformSnippet`). `ExportModal.tsx` is the UI.
+  **platform** thin-stub snippet (`toPlatformSnippet`). `toBundleFile` builds the
+  self-hosted `consent-banner.js` (the one install that works today). UI: `InstallScreen.tsx`.
 - Templates: `src/templates.ts` + `src/panels/TemplatesPanel.tsx` — the banner inventory;
   `applyTemplate` is non-destructive to cookie lists.
 - The SDK has **no banner-layout field** (only `position`: top/bottom + button corner).

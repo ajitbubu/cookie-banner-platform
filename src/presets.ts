@@ -24,7 +24,7 @@ export const PRESETS: Preset[] = [
   {
     id: "rounded",
     name: "Rounded",
-    theme: { "--cc-bg": "#ffffff", "--cc-fg": "#0f172a", "--cc-accent": "#10b981", "--cc-accent-fg": "#ffffff", "--cc-radius": "16px" },
+    theme: { "--cc-bg": "#ffffff", "--cc-fg": "#0f172a", "--cc-accent": "#047857", "--cc-accent-fg": "#ffffff", "--cc-radius": "16px" },
   },
   {
     id: "high-contrast",

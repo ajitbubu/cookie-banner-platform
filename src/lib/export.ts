@@ -34,6 +34,36 @@ function toConfigAttr(config: Partial<CookieConsentConfig>): string {
   return toConfigJson(config).replace(/&/g, "&amp;").replace(/'/g, "&#39;");
 }
 
+/**
+ * One self-hosted file: Consent Mode default, the SDK, then init() with this config.
+ * Loaded synchronously at the top of <head>, so the default is set before GTM runs;
+ * init waits for <body> because the SDK mounts there.
+ */
+export function toBundleFile(
+  config: Partial<CookieConsentConfig>,
+  src: { sdk: string; bootstrap: string },
+): string {
+  // ASCII-only, so translated text survives servers that send no charset.
+  const js = (v: unknown) =>
+    JSON.stringify(v, null, 2).replace(/[\u007f-\uffff]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+  const clean = (s: string) => s.replace(/^\/\/# sourceMappingURL=.*$/gm, "").trim();
+  // With Consent Mode off the SDK never sends an update, so a denied default would stick.
+  const consentDefault =
+    config.gtm?.consentMode === false
+      ? []
+      : [`window.CC_BOOTSTRAP = ${js({ cookieName: config.cookieName ?? "cc_consent" })};`, clean(src.bootstrap)];
+  return [
+    "/* Cookie banner made with Consent Studio. Replace this file after every change. */",
+    ...consentDefault,
+    clean(src.sdk),
+    `(function () {
+  function start() { window.CookieConsent.init(${js(cleanConfig(config))}); }
+  if (document.body) start();
+  else document.addEventListener("DOMContentLoaded", start);
+})();`,
+  ].join("\n;\n") + "\n";
+}
+
 /** Minimal install: single CDN tag with config embedded as a data attribute. */
 export function toInitSnippet(config: Partial<CookieConsentConfig>): string {
   // onConsent is a function — stripped by toConfigJson, must be added in code if needed.

@@ -27,30 +27,32 @@ flowchart LR
     Panels["Panels<br/>src/panels/*"] -- "onChange(patch)" --> App["App.tsx<br/>banners state"]
     App -- config --> Panels
     App --> Pane["PreviewPane"]
-    App --> Modal["ExportModal"]
+    App --> Modal["InstallScreen"]
   end
   App <--> LS[("localStorage<br/>cc-builder-banners")]
   Pane -- "postMessage cc-config" --> PM
   subgraph frame["preview.html (iframe)"]
     PM["previewMain.ts"] --> SDK["Real SDK<br/>init / update"]
   end
-  Modal --> Out["Platform / Init / GTM snippet / JSON"]
+  Modal --> Out["consent-banner.js / snippets / JSON"]
 ```
 
 | Path | Responsibility |
 |---|---|
 | `src/main.tsx` | Mounts `<App>` |
-| `src/App.tsx` | Owns all banner state and the layout: banner list, active panel, preview |
+| `src/App.tsx` | Owns all banner state, the navigation and which screen shows |
+| `src/screens/*Screen.tsx` | One per screen: Websites, Add Website, Banner (accordion + preview), Install, Settings |
+| `src/pageThemes.ts` | Looks for the sample page behind the banner |
+| `src/lib/checks.ts` | "To do" checks for a banner, and the colors used for contrast |
 | `src/store/banners.ts` | `BannerRecord` type, load/save, new banner, import validation |
 | `src/panels/*Panel.tsx` | One form per section of the config |
-| `src/panels/ui.tsx` | Shared form controls (`Card`, `Field`, `TextInput`, `Toggle`, `Segmented`) |
+| `src/panels/ui.tsx` | Shared form controls (`Card`, `TextField`, `ToggleRow`, `Choices`, `Segmented`) |
 | `src/presets.ts` | Ready-made themes |
 | `src/templates.ts` | Ready-made banners (theme, position, GPC, category defaults) |
 | `src/lib/contrast.ts` | WCAG contrast calculation |
 | `src/preview/PreviewPane.tsx` | Parent side of the preview: iframe and device/state switches |
 | `src/preview/previewMain.ts` | Iframe side of the preview: runs the SDK |
 | `src/lib/export.ts` | Pure functions that generate the snippets |
-| `src/export/ExportModal.tsx` | Export dialog: tabs, copy, download |
 
 ## What happens when you edit something
 
@@ -75,6 +77,8 @@ interface BannerRecord {
   name: string;
   updatedAt: string;                     // ISO date
   gtmContainerId?: string;               // builder-only, used by the GTM export
+  siteUrl?: string;                      // builder-only, the website it is for
+  pageTheme?: PageTheme;                 // builder-only, sample page look in the preview
   config: Partial<CookieConsentConfig>;  // what the SDK receives
 }
 ```
@@ -101,18 +105,18 @@ a new ID so an import cannot collide with an existing banner.
 Each panel is a controlled component taking `config` and `onChange(patch)`. None holds
 its own copy of the data.
 
-| Panel | Edits | Notes |
-|---|---|---|
-| Theme | `theme` (`--cc-*` CSS variables) | Contrast badge needs 4.5:1 (WCAG AA). Unset colors are checked using a copy of the SDK defaults kept in `ThemePanel.tsx` |
-| Text & Labels | 5 of the SDK's `labels` | Other labels use SDK defaults |
-| Categories & Cookies | `categories` | Necessary is always on. The toggle sets a category's *default* state; the cookie rows appear in the preferences modal |
-| GTM | `gtm`, plus `gtmContainerId` | The container ID is saved through a separate `onMeta` callback |
-| Positioning | `position` | Banner edge and floating-button corner |
-| Templates | `theme`, `position`, `honorGpc`, each category's default | Opens first. `applyTemplate` keeps existing cookie lists |
-| Presets | `theme` | **Replaces** the whole theme instead of merging |
+| Where | Panel | Edits | Notes |
+|---|---|---|---|
+| Banner | Template | `theme`, `position`, `honorGpc`, each category's default | `applyTemplate` keeps cookie lists and text |
+| Banner | Banner Style | `theme` (`--cc-*` CSS variables) | Presets **replace** the whole theme. Contrast needs 4.5:1 (WCAG AA); unset colors use a copy of the SDK defaults in `lib/checks.ts` |
+| Banner | Banner Text | 5 of the SDK's `labels`, `policyUrl` | A blank field removes the key, so the SDK default applies |
+| Banner | Position, Returning Visitors | `position` | Banner edge, and cookie-button corner |
+| Banner | Sample Page | `pageTheme` | Preview only, never exported |
+| Cookies | | `categories` | Necessary is always on. The toggle sets a category's *default* state |
+| Settings | | `name`, `siteUrl`, `honorGpc`, `gtm`, `gtmContainerId` | |
 
-SDK options with no form yet: `cookieDomain`, `consentVersion`, `expiryDays`, `policyUrl`,
-`honorGpc` (only through a template). They can be set through an imported file.
+SDK options with no form yet: `cookieDomain`, `consentVersion`, `expiryDays`. They can be set
+through an imported file.
 
 ## Live preview
 
@@ -124,7 +128,7 @@ sequenceDiagram
   participant I as previewMain (iframe)
   participant S as SDK
   I-->>P: iframe load event, ready = true
-  P->>I: cc-config {config, state} (150 ms debounce)
+  P->>I: cc-config {config, state, page} (150 ms debounce)
   I->>I: check message origin
   I->>I: clear consent cookie, or seed it for "Returning"
   alt first message
@@ -136,7 +140,7 @@ sequenceDiagram
 
 - **Why the cookie is reset:** the SDK reads it to choose between the banner (no consent yet)
   and the floating button (already consented). Resetting it makes each render predictable.
-- **Banner / Returning** picks which of those you see. Returning seeds a consent record based
+- **First Visit / Returning** picks which of those you see. Returning seeds a consent record based
   on each category's default.
 - **Why `update()`:** it avoids flicker and replaying the entry animation on each keystroke.
 - Both sides use the page's own origin, and the iframe ignores messages from any other.
@@ -145,13 +149,13 @@ sequenceDiagram
 
 ## Export
 
-`src/lib/export.ts` has four generators, one per tab:
+The Install screen has four tabs, each backed by a pure function in `src/lib/export.ts`:
 
 | Tab | Function | Output |
 |---|---|---|
-| Hosted (platform) | `toPlatformSnippet` | Config in `window.__CC_SITE__`, plus a script tag for the hosted consent core. The URLs are placeholders |
-| Init snippet | `toInitSnippet` | One `<script>` tag with the config in `data-config='…'` |
-| GTM-ready | `toGtmHeadSnippet` | A `<head>` block and a `<body>` noscript block. Needs a container ID |
+| Download | `toBundleFile` | `consent-banner.js`: Consent Mode default, the SDK, then `init()` with the config. Upload it and load it first in `<head>`. **Works today** |
+| CDN Snippet | `toInitSnippet`, or `toGtmHeadSnippet` if a container ID is set | Script tags with the config in `data-config='…'`. Needs the published SDK |
+| Hosted Core | `toPlatformSnippet` | Config in `window.__CC_SITE__`, plus a script tag for the hosted consent core. The URLs are placeholders |
 | Config JSON | `toConfigJson` | The bare config, for calling `CookieConsent.init()` yourself |
 
 `onConsent` is a function, so it is removed from every export and must be added in code.
@@ -204,14 +208,13 @@ Tests cover contrast, export, templates, the store and slider parsing. Component
 control from `ui.tsx`, and call `onChange` with the full top-level key. Saving, preview and
 export then work without further changes.
 
-**Add a panel.** Create `src/panels/XPanel.tsx`, add its name to `SECTIONS` in `App.tsx`, and
-render it in the `<main>` block.
+**Add a panel.** Create `src/panels/XPanel.tsx` and add it to `sections` in `BannerScreen.tsx`.
 
 **Add a preset.** Append to `PRESETS` in `src/presets.ts`. Use only `--cc-*` variables the SDK
 knows; it warns about others in the console.
 
 **Update the SDK.** Run `npm install github:ajitbubu/cookie-sdk`, then check `SDK_CDN` and the
-theme defaults in `ThemePanel.tsx`.
+theme defaults in `lib/checks.ts`.
 
 ## Known issues
 
@@ -219,11 +222,8 @@ Checked on 2026-12-31 against SDK 0.1.0 (commit `a5e41ad`). Remove entries as th
 
 | # | Issue | Where |
 |---|---|---|
-| 1 | **Exported script tags do not work.** The package is not on npm, so the CDN URL returns 404. The installed SDK also has no `data-config` support: it auto-starts only with `data-auto-init` and reads a few individual attributes. The platform snippet points at placeholder `.example` URLs | `src/lib/export.ts`, SDK |
+| 1 | **CDN and hosted script tags do not work.** Use the Download tab. The package is not on npm, so the CDN URL returns 404. The installed SDK also has no `data-config` support: it auto-starts only with `data-auto-init` and reads a few individual attributes. The platform snippet points at placeholder `.example` URLs | `src/lib/export.ts`, SDK |
 | 2 | **Exported JSON cannot be re-imported.** Export writes the bare config; import requires a `config` wrapper | `toConfigJson`, `parseImportedBanner` |
-| 3 | **A cleared label exports as blank.** The panel says blank means the SDK default, but it stores `""`, which overrides the default | `TextPanel.tsx` |
-| 4 | **Turning Consent Mode off can leave consent denied.** The GTM export still includes the bootstrap, but the SDK then sends no update | `toGtmHeadSnippet` |
-| 5 | **The GTM hint is misleading.** It says to paste the block above your GTM tag, but the block already contains GTM, so an existing tag would load twice | `ExportModal.tsx` |
-| 6 | **Desktop and Tablet previews look the same.** The preview column is 430 px wide and the iframe is capped to it | `PreviewPane.tsx` |
-| 7 | **Store tests fail on Node 25** because its built-in `localStorage` shadows happy-dom's. CI uses Node 20. Workaround: `NODE_OPTIONS=--no-experimental-webstorage npm test` | `test/store.test.ts` |
-| 8 | **`npm run lint` fails.** ESLint is not installed or configured | `package.json` |
+| 3 | **Turning Consent Mode off can leave consent denied.** The CDN snippet for GTM still includes the bootstrap (the download does not), but the SDK then sends no update | `toGtmHeadSnippet` |
+| 4 | **Store tests fail on Node 25** because its built-in `localStorage` shadows happy-dom's. CI uses Node 20. Workaround: `NODE_OPTIONS=--no-experimental-webstorage npm test` | `test/store.test.ts` |
+| 5 | **`npm run lint` fails.** ESLint is not installed or configured | `package.json` |

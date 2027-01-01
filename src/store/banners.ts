@@ -1,4 +1,5 @@
 import type { CookieConsentConfig } from "@ajitbubu/cookie-banner-sdk";
+import type { PageTheme } from "../pageThemes";
 
 // A saved banner = builder metadata + the SDK config it produces.
 export interface BannerRecord {
@@ -6,6 +7,8 @@ export interface BannerRecord {
   name: string;
   updatedAt: string; // ISO
   gtmContainerId?: string; // builder-only, for the export snippet
+  siteUrl?: string; // builder-only, the website this banner is for
+  pageTheme?: PageTheme; // builder-only, look of the sample page in the preview
   config: Partial<CookieConsentConfig>;
 }
 

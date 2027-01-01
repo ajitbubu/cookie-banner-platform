@@ -1,5 +1,5 @@
 import type { CookieConsentConfig, CategoryConfig, CookieDef, CategoryKey } from "@ajitbubu/cookie-banner-sdk";
-import { PanelHeader, Toggle } from "./ui";
+import { Badge, Button, Card, TextField, ToggleRow, inputClass } from "./ui";
 
 const ORDER: { key: CategoryKey; name: string }[] = [
   { key: "necessary", name: "Strictly Necessary" },
@@ -8,7 +8,12 @@ const ORDER: { key: CategoryKey; name: string }[] = [
   { key: "marketing", name: "Marketing" },
 ];
 
-const COLS: (keyof CookieDef)[] = ["name", "provider", "domain", "duration"];
+const COLS: { key: keyof CookieDef; label: string; example: string }[] = [
+  { key: "name", label: "Cookie name", example: "_ga" },
+  { key: "provider", label: "Provider", example: "Google Analytics" },
+  { key: "domain", label: "Domain", example: "example.com" },
+  { key: "duration", label: "Expires after", example: "13 months" },
+];
 
 export function CategoriesPanel({
   config,
@@ -37,80 +42,59 @@ export function CategoriesPanel({
   }
 
   return (
-    <div>
-      <PanelHeader title="Categories & Cookies" sub="Strictly Necessary is always on. List the cookies each category covers — they appear in the preferences modal." />
-      <div className="flex flex-col gap-4">
-        {ORDER.map(({ key, name }) => {
-          const cat = cats[key] ?? { cookies: [] };
-          const locked = key === "necessary";
-          return (
-            <div key={key} className="rounded-xl border border-gray-200 bg-white p-4">
-              <div className="mb-3 flex items-center justify-between">
-                <h3 className="text-sm font-semibold">{name}</h3>
-                {locked ? (
-                  <span className="rounded-full border border-green-200 bg-green-50 px-2.5 py-1 text-xs font-semibold text-green-700">
-                    Always Active
-                  </span>
-                ) : (
-                  <Toggle
-                    checked={cat.enabled ?? false}
-                    onChange={(v) => patchCat(key, { enabled: v })}
-                    label={`Enable ${name} by default`}
-                  />
-                )}
+    <>
+      {ORDER.map(({ key, name }) => {
+        const cat = cats[key] ?? { cookies: [] };
+        const cookies = cat.cookies ?? [];
+        return (
+          <Card key={key}>
+            {key === "necessary" ? (
+              <div className="flex min-h-11 items-center justify-between gap-3">
+                <h2 className="text-base font-semibold">{name}</h2>
+                <Badge tone="ok">Always On</Badge>
               </div>
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-xs uppercase tracking-wide text-gray-500">
-                    {COLS.map((c) => (
-                      <th key={c} className="pb-1 font-semibold capitalize">{c}</th>
-                    ))}
-                    <th className="pb-1" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {(cat.cookies ?? []).map((ck, i) => (
-                    <tr key={i}>
-                      {COLS.map((c) => (
-                        <td key={c} className="py-1 pr-2">
-                          <input
-                            value={(ck[c] as string) ?? ""}
-                            placeholder={c === "name" ? "_ga" : c}
-                            onChange={(e) => setCookie(key, i, c, e.target.value)}
-                            className="w-full rounded border border-gray-200 px-2 py-1 text-xs"
-                          />
-                        </td>
-                      ))}
-                      <td className="py-1">
-                        <button
-                          onClick={() => removeCookie(key, i)}
-                          aria-label="Remove cookie"
-                          className="rounded px-2 py-1 text-xs text-gray-400 hover:bg-gray-100 hover:text-red-600"
-                        >
-                          ✕
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                  {(cat.cookies ?? []).length === 0 && (
-                    <tr>
-                      <td colSpan={COLS.length + 1} className="py-2 text-xs text-gray-400">
-                        No cookies listed.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-              <button
-                onClick={() => addCookie(key)}
-                className="mt-2 text-xs font-semibold text-blue-600 hover:underline"
-              >
-                + Add cookie
-              </button>
+            ) : (
+              <div>
+                <h2 className="text-base font-semibold">{name}</h2>
+                <ToggleRow
+                  label="On before the visitor chooses"
+                  hint="Keep this off where the law asks for consent first."
+                  checked={cat.enabled ?? false}
+                  onChange={(enabled) => patchCat(key, { enabled })}
+                />
+              </div>
+            )}
+            <TextField
+              label="What it is for"
+              value={cat.description ?? ""}
+              placeholder="Leave blank to use the standard wording"
+              onChange={(v) => patchCat(key, { description: v || undefined })}
+            />
+            {cookies.map((ck, i) => (
+              <div key={i} role="group" aria-label={`Cookie ${i + 1}`} className="flex flex-wrap items-end gap-2 border-t border-line pt-4">
+                {COLS.map((c) => (
+                  <label key={c.key} className="min-w-36 flex-1 text-[13px] text-muted">
+                    {c.label}
+                    <input
+                      value={ck[c.key] ?? ""}
+                      placeholder={c.example}
+                      onChange={(e) => setCookie(key, i, c.key, e.target.value)}
+                      className={`${inputClass} mt-1 text-ink`}
+                    />
+                  </label>
+                ))}
+                <Button variant="danger" aria-label={`Remove ${ck.name || "cookie"}`} onClick={() => removeCookie(key, i)}>
+                  Remove
+                </Button>
+              </div>
+            ))}
+            <div className="flex flex-wrap items-center gap-3">
+              <Button variant="outline" onClick={() => addCookie(key)}>Add Cookie</Button>
+              {cookies.length === 0 && <span className="text-muted">No cookies listed yet.</span>}
             </div>
-          );
-        })}
-      </div>
-    </div>
+          </Card>
+        );
+      })}
+    </>
   );
 }
