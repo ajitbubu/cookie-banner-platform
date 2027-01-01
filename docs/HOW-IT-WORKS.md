@@ -34,7 +34,7 @@ flowchart LR
   subgraph frame["preview.html (iframe)"]
     PM["previewMain.ts"] --> SDK["Real SDK<br/>init / update"]
   end
-  Modal --> Out["Init snippet / GTM snippet / JSON"]
+  Modal --> Out["Platform / Init / GTM snippet / JSON"]
 ```
 
 | Path | Responsibility |
@@ -45,6 +45,7 @@ flowchart LR
 | `src/panels/*Panel.tsx` | One form per section of the config |
 | `src/panels/ui.tsx` | Shared form controls (`Card`, `Field`, `TextInput`, `Toggle`, `Segmented`) |
 | `src/presets.ts` | Ready-made themes |
+| `src/templates.ts` | Ready-made banners (theme, position, GPC, category defaults) |
 | `src/lib/contrast.ts` | WCAG contrast calculation |
 | `src/preview/PreviewPane.tsx` | Parent side of the preview: iframe and device/state switches |
 | `src/preview/previewMain.ts` | Iframe side of the preview: runs the SDK |
@@ -107,10 +108,11 @@ its own copy of the data.
 | Categories & Cookies | `categories` | Necessary is always on. The toggle sets a category's *default* state; the cookie rows appear in the preferences modal |
 | GTM | `gtm`, plus `gtmContainerId` | The container ID is saved through a separate `onMeta` callback |
 | Positioning | `position` | Banner edge and floating-button corner |
+| Templates | `theme`, `position`, `honorGpc`, each category's default | Opens first. `applyTemplate` keeps existing cookie lists |
 | Presets | `theme` | **Replaces** the whole theme instead of merging |
 
 SDK options with no form yet: `cookieDomain`, `consentVersion`, `expiryDays`, `policyUrl`,
-`honorGpc`. They can be set through an imported file.
+`honorGpc` (only through a template). They can be set through an imported file.
 
 ## Live preview
 
@@ -143,10 +145,11 @@ sequenceDiagram
 
 ## Export
 
-`src/lib/export.ts` has three generators, one per tab:
+`src/lib/export.ts` has four generators, one per tab:
 
 | Tab | Function | Output |
 |---|---|---|
+| Hosted (platform) | `toPlatformSnippet` | Config in `window.__CC_SITE__`, plus a script tag for the hosted consent core. The URLs are placeholders |
 | Init snippet | `toInitSnippet` | One `<script>` tag with the config in `data-config='…'` |
 | GTM-ready | `toGtmHeadSnippet` | A `<head>` block and a `<body>` noscript block. Needs a container ID |
 | Config JSON | `toConfigJson` | The bare config, for calling `CookieConsent.init()` yourself |
@@ -161,8 +164,8 @@ Script order in the GTM output is essential:
 
 If GTM loads first, tags can fire before consent is set. `test/export.test.ts` checks the order.
 
-`SDK_CDN` pins the SDK version used in the snippets. See [Known issues](#known-issues): the
-two script-tag exports do not work yet.
+`SDK_CDN` pins the SDK version used in the snippets. See [Known issues](#known-issues): none of
+the script-tag exports work yet.
 
 ## What the SDK does on a real site
 
@@ -193,7 +196,7 @@ npm run build      # typecheck, then build to dist/
 - `deploy.yml` publishes `main` to GitHub Pages. It is a separate workflow, so it **does not
   wait for tests to pass**.
 
-Tests cover contrast, export, the store and slider parsing. Components and the preview have none.
+Tests cover contrast, export, templates, the store and slider parsing. Components and the preview have none.
 
 ## Common changes
 
@@ -216,7 +219,7 @@ Checked on 2026-12-31 against SDK 0.1.0 (commit `a5e41ad`). Remove entries as th
 
 | # | Issue | Where |
 |---|---|---|
-| 1 | **Exported script tags do not work.** The package is not on npm, so the CDN URL returns 404. The installed SDK also has no `data-config` support: it auto-starts only with `data-auto-init` and reads a few individual attributes | `src/lib/export.ts`, SDK |
+| 1 | **Exported script tags do not work.** The package is not on npm, so the CDN URL returns 404. The installed SDK also has no `data-config` support: it auto-starts only with `data-auto-init` and reads a few individual attributes. The platform snippet points at placeholder `.example` URLs | `src/lib/export.ts`, SDK |
 | 2 | **Exported JSON cannot be re-imported.** Export writes the bare config; import requires a `config` wrapper | `toConfigJson`, `parseImportedBanner` |
 | 3 | **A cleared label exports as blank.** The panel says blank means the SDK default, but it stores `""`, which overrides the default | `TextPanel.tsx` |
 | 4 | **Turning Consent Mode off can leave consent denied.** The GTM export still includes the bootstrap, but the SDK then sends no update | `toGtmHeadSnippet` |
