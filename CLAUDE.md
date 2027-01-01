@@ -57,6 +57,51 @@ lint does not run today. Typecheck + tests are the gate.
 - The SDK has **no banner-layout field** (only `position`: top/bottom + button corner).
   Layout variants (bar/box/modal/slide-in) would require changes in the `cookie-sdk` repo.
 
+## State (`src/store/banners.ts`)
+
+`BannerRecord` = builder metadata (`id`, `name`, `updatedAt`, optional `gtmContainerId`) +
+`Partial<CookieConsentConfig>` from the SDK.
+
+Stored in `localStorage` under key `cc-builder-banners` as a versioned envelope
+(`{ schemaVersion: 1, banners: [...] }`). Falls back silently to in-memory when
+`localStorage` is unavailable (private mode / quota); `isUsingMemory()` exposes this
+so the UI can show "Saved this session only".
+
+## Preview (`src/preview/`)
+
+`PreviewPane` renders an `<iframe src="preview.html">`. Config updates are sent as
+`postMessage({ type: "cc-config", config, state })` after the iframe fires its `load`
+event (the `ready` state flag). `previewMain.ts` runs inside the iframe and calls the
+real SDK. The iframe communicates config back using `window.location.origin` as the
+target origin (same-origin only).
+
+## Export format design
+
+Both the init snippet and the GTM SDK script tag use a
+`data-config='...'` attribute (JSON, single-quoted) instead of a separate inline
+`<script>CookieConsent.init({...})</script>` block. This produces a single CDN tag for
+the init case. Requires `@ajitbubu/cookie-sdk` to read
+`document.currentScript?.dataset?.config` on load and auto-call `init()`. The `onConsent`
+callback cannot be embedded in the attribute (it's a function); users must add it in code.
+
+GTM still has two unavoidable inline blocks: the `window.CC_BOOTSTRAP` bootstrap script
+(must fire before GTM for Consent Mode) and the GTM container boilerplate.
+
+## Deploy target
+
+GitHub Pages at `https://<user>.github.io/cookie-banner-platform/`. Vite `base` is set
+to `/cookie-banner-platform/` on `build` and `/` on `dev`. The preview iframe `src`
+uses `import.meta.env.BASE_URL` so it resolves under both.
+
+## Key constraints
+
+- **No router** — single-page editor, URL does not change.
+- **No backend** — all persistence is `localStorage`; all preview is iframe postMessage.
+- **SDK is a peer dep from GitHub** — `@ajitbubu/cookie-banner-sdk` resolves via
+  `github:ajitbubu/cookie-sdk`. Updating it means bumping `package.json` and running
+  `npm install`.
+- **TypeScript strict** — unused imports/vars fail `tsc`. Clean them up when refactoring.
+
 ## Skill routing
 When the user's request matches an available skill, invoke it via the Skill tool. When in doubt, invoke the skill.
 - Product ideas/brainstorming → /office-hours
