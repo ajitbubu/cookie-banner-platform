@@ -37,4 +37,14 @@ describe("export", () => {
     expect(head).toContain("data-config='");
     expect(head).not.toContain("CookieConsent.init(");
   });
+
+  it("data-config survives apostrophes and ampersands in both snippets", () => {
+    const tricky = { cookieName: "cc_demo", theme: { "--cc-font": "Don't & &#39; &amp; \"x\"" } };
+    for (const html of [toInitSnippet(tricky), toGtmHeadSnippet(tricky, "GTM-ABC123").head]) {
+      const doc = document.createElement("div"); // detached, so scripts are parsed but not run
+      doc.innerHTML = html;
+      const attr = doc.querySelector("script[data-config]")!.getAttribute("data-config")!;
+      expect(JSON.parse(attr)).toEqual(tricky);
+    }
+  });
 });

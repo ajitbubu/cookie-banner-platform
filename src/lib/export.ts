@@ -1,9 +1,11 @@
 import type { CookieConsentConfig } from "@ajitbubu/cookie-banner-sdk";
 
-// CDN base for the published SDK. The package name `cookie-banner-sdk` is taken
-// on npm; publish under a scoped name and update this constant. Until then the
-// snippets are copy-ready but the URLs 404 until the package is published.
-export const SDK_CDN = "https://cdn.jsdelivr.net/npm/@ajitbubu/cookie-banner-sdk@0.1.0/dist";
+// CDN base for the published SDK. Pinned to an exact version so a snippet a user
+// pasted last month keeps behaving the same. 0.2.0 is the first release that
+// parses the `data-config` attribute these snippets emit and that mounts from a
+// <head> script tag — anything earlier ignores the config and renders nothing.
+// Bump this in lockstep with a published SDK release.
+export const SDK_CDN = "https://cdn.jsdelivr.net/npm/@ajitbubu/cookie-banner-sdk@0.2.0/dist";
 
 /** Strip non-serializable fields (functions like onConsent) and stringify. */
 export function toConfigJson(config: Partial<CookieConsentConfig>): string {
@@ -15,12 +17,17 @@ export function toConfigJson(config: Partial<CookieConsentConfig>): string {
   return JSON.stringify(clean, null, 2);
 }
 
+/** Config JSON escaped for a single-quoted HTML attribute; the browser decodes it on read. */
+function toConfigAttr(config: Partial<CookieConsentConfig>): string {
+  return toConfigJson(config).replace(/&/g, "&amp;").replace(/'/g, "&#39;");
+}
+
 /** Minimal install: single CDN tag with config embedded as a data attribute. */
 export function toInitSnippet(config: Partial<CookieConsentConfig>): string {
   // onConsent is a function — stripped by toConfigJson, must be added in code if needed.
   return `<script
   src="${SDK_CDN}/cookie-consent.global.js"
-  data-config='${toConfigJson(config)}'
+  data-config='${toConfigAttr(config)}'
 ></script>`;
 }
 
@@ -48,7 +55,7 @@ j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;
 f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${gtmId}');</script>
 
 <!-- 3. Consent banner SDK -->
-<script src="${SDK_CDN}/cookie-consent.global.js" data-config='${toConfigJson(config)}'></script>`;
+<script src="${SDK_CDN}/cookie-consent.global.js" data-config='${toConfigAttr(config)}'></script>`;
   const body = `<!-- Google Tag Manager (noscript) -->
 <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=${gtmId}"
 height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>`;

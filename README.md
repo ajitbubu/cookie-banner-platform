@@ -16,6 +16,8 @@ npm run dev      # http://localhost:5173
 
 ## How it works
 
+Full walkthrough: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).
+
 ```
  Editor panels ──postMessage(config)──▶ preview iframe ──▶ real SDK (destroy+init)
  (theme/text/…)                          (origin-verified,     renders the banner
