@@ -63,4 +63,22 @@ describe("banner store", () => {
     expect(a.id).not.toBe("fixed-id");
     expect(a.id).not.toBe(b.id);
   });
+
+  it("gives banners saved before rules existed a matching rule", () => {
+    const save = (enabled: boolean) => {
+      const { rules: _r, fallback: _f, loose: _l, ...old } = newBanner("Old");
+      for (const k of ["analytics", "functional", "marketing"] as const) old.config.categories![k].enabled = enabled;
+      localStorage.setItem("cc-builder-banners", JSON.stringify({ schemaVersion: 1, banners: [old] }));
+      return loadBanners()[0];
+    };
+    expect(save(false)).toMatchObject({ rules: { gdpr: { show: true, start: false } }, fallback: "gdpr", loose: [] });
+    expect(save(true)).toMatchObject({ rules: { us: { start: true } }, fallback: "us" });
+  });
+
+  it("ignores unknown laws and a fallback without a rule", () => {
+    const b = { ...newBanner("x"), rules: { us: { show: true, start: true, gpc: true }, mars: {} }, fallback: "mars" };
+    const rec = parseImportedBanner(JSON.stringify(b))!;
+    expect(Object.keys(rec.rules)).toEqual(["us"]);
+    expect(rec.fallback).toBe("us");
+  });
 });

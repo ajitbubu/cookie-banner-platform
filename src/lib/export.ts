@@ -1,4 +1,11 @@
 import type { CookieConsentConfig } from "@ajitbubu/cookie-banner-sdk";
+import badge from "../assets/datasafeguard.png?inline";
+import { DEFAULT_TITLE, defaultLabels, lawOf, newRule, type LawKey } from "../laws";
+import type { BannerRecord } from "../store/banners";
+import type { Look } from "./detailedLayout";
+import detailed from "./detailedLayout.js?raw";
+import { ruleConfig, type Site, type SiteRule } from "./siteRuntime";
+import runtime from "./siteRuntime.js?raw";
 
 // CDN base for the published SDK. Pinned to an exact version so a snippet a user
 // pasted last month keeps behaving the same. 0.2.0 is the first release that
@@ -29,9 +36,65 @@ export function toConfigJson(config: Partial<CookieConsentConfig>): string {
   return JSON.stringify(cleanConfig(config), null, 2);
 }
 
+const siteRule = (b: BannerRecord, law: LawKey): SiteRule => {
+  const rule = b.rules[law] ?? newRule(law);
+  return { ...rule, labels: defaultLabels(law, rule, b.layout) };
+};
+
+/** The SDK config a visitor under `law` gets. */
+export const configFor = (b: BannerRecord, law: LawKey) => ruleConfig(b.config, siteRule(b, law), false);
+
+/** What the detailed layout needs beyond the SDK config; undefined for the simple bar. */
+export const lookOf = (b: BannerRecord): Look | undefined =>
+  b.layout && { title: b.title ?? DEFAULT_TITLE, logo: b.logo, badge };
+
 /** Config JSON escaped for a single-quoted HTML attribute; the browser decodes it on read. */
 function toConfigAttr(config: Partial<CookieConsentConfig>): string {
   return toConfigJson(config).replace(/&/g, "&amp;").replace(/'/g, "&#39;");
+}
+
+/**
+ * One self-hosted file: Consent Mode default, the SDK, then the visitor's rule and init().
+ * Loaded synchronously at the top of <head>, so the default is set before GTM runs;
+ * init waits for <body> because the SDK mounts there.
+ */
+export function toBundleFile(
+  banner: BannerRecord,
+  src: { sdk: string; bootstrap: string },
+): string {
+  const { config } = banner;
+  const site: Site = {
+    config: cleanConfig(config),
+    rules: Object.fromEntries(
+      (Object.keys(banner.rules) as LawKey[]).map((k) => [k, { ...siteRule(banner, k), zones: lawOf(k).zones }]),
+    ),
+    fallback: banner.fallback,
+  };
+  // ASCII-only, so translated text survives servers that send no charset.
+  const js = (v: unknown) =>
+    JSON.stringify(v, null, 2).replace(/[\u007f-\uffff]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+  const clean = (s: string) => s.replace(/^\/\/# sourceMappingURL=.*$/gm, "").trim();
+  // With Consent Mode off the SDK never sends an update, so a denied default would stick.
+  const consentDefault =
+    config.gtm?.consentMode === false
+      ? []
+      : [`window.CC_BOOTSTRAP = ${js({ cookieName: config.cookieName ?? "cc_consent" })};`, clean(src.bootstrap)];
+  const look = lookOf(banner);
+  const plain = (s: string) => s.replace(/^export /gm, "");
+  return [
+    "/* Cookie banner made with Consent Studio. Replace this file after every change. */",
+    ...consentDefault,
+    clean(src.sdk),
+    `(function () {
+${plain(runtime)}${look ? plain(detailed) : ""}
+  function start() {
+    var banner = startBanner(window.CookieConsent, ${js(site)});
+    ${look ? `detailedLayout(banner.instance, banner.config, ${js(look)});` : ""}
+  }
+  if (document.body) start();
+  else document.addEventListener("DOMContentLoaded", start);
+})();`,
+  ].join("\n;\n") + "\n";
 }
 
 /** Minimal install: single CDN tag with config embedded as a data attribute. */

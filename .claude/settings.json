@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 60,
+            "command": "jq -e .stop_hook_active >/dev/null && exit 0; cd \"$CLAUDE_PROJECT_DIR\" && { npm run -s typecheck && NODE_OPTIONS=--no-experimental-webstorage npm test; } >&2 || exit 2"
+          }
+        ]
+      }
+    ]
+  }
+}

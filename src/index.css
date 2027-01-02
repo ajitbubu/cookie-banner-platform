@@ -1,7 +1,29 @@
 @import "tailwindcss";
 
-:root {
-  --studio-accent: #2563eb;
+/* Data Safeguard PMP design tokens (light theme), the subset this app uses. */
+@theme {
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --color-page: #f0f1f6;
+  --color-ink: oklch(0.21 0.038 265);
+  --color-muted: oklch(0.373 0.031 259.7);
+  --color-primary: oklch(0.54 0.2 258);
+  --color-tint: oklch(0.94 0.03 255);
+  --color-tint-ink: oklch(0.42 0.17 255);
+  --color-line: oklch(0.92 0.01 267);
+  --color-field: #8a94a6;
+  --color-rail: #0d1120;
+  --color-danger: oklch(0.577 0.245 27.325);
+  --color-ok-bg: #e3fcef;
+  --color-ok-ink: #006644;
+  --color-warn-bg: #fffbee;
+  --color-warn-ink: #7a4f00;
+  --color-bad-bg: #fdf0f0;
+  --color-bad-ink: #a11212;
+  --radius-btn: 14.4px;
+  --radius-card: 16px;
 }
+
 html, body, #root { height: 100%; }
-body { margin: 0; font-family: system-ui, -apple-system, sans-serif; color: #111827; }
+body { margin: 0; font-family: var(--font-sans); font-size: 14px; line-height: 1.5; color: var(--color-ink); background: var(--color-page); }
+button:not(:disabled), select, input[type="color"], input[type="range"] { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
