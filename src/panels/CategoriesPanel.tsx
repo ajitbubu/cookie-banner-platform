@@ -1,19 +1,6 @@
-import type { CookieConsentConfig, CategoryConfig, CookieDef, CategoryKey } from "@ajitbubu/cookie-banner-sdk";
-import { Badge, Button, Card, TextField, ToggleRow, inputClass } from "./ui";
-
-const ORDER: { key: CategoryKey; name: string }[] = [
-  { key: "necessary", name: "Strictly Necessary" },
-  { key: "analytics", name: "Performance / Analytics" },
-  { key: "functional", name: "Functional" },
-  { key: "marketing", name: "Marketing" },
-];
-
-const COLS: { key: keyof CookieDef; label: string; example: string }[] = [
-  { key: "name", label: "Cookie name", example: "_ga" },
-  { key: "provider", label: "Provider", example: "Google Analytics" },
-  { key: "domain", label: "Domain", example: "example.com" },
-  { key: "duration", label: "Expires after", example: "13 months" },
-];
+import type { CategoryKey, CookieConsentConfig, Labels } from "@ajitbubu/cookie-banner-sdk";
+import { CATEGORIES } from "../lib/services";
+import { TextField } from "./ui";
 
 export function CategoriesPanel({
   config,
@@ -22,79 +9,29 @@ export function CategoriesPanel({
   config: Partial<CookieConsentConfig>;
   onChange: (patch: Partial<CookieConsentConfig>) => void;
 }) {
-  const cats = (config.categories ?? {}) as Record<CategoryKey, CategoryConfig>;
+  const labels = (config.labels ?? {}) as Partial<Labels>;
+  const names = (labels.categoryNames ?? {}) as Partial<Record<CategoryKey, string>>;
 
-  function patchCat(key: CategoryKey, patch: Partial<CategoryConfig>) {
-    const base = cats[key] ?? { cookies: [] };
-    onChange({ categories: { ...cats, [key]: { ...base, ...patch } } as Record<CategoryKey, CategoryConfig> });
+  // A blank name drops the key: the SDK would show a stored "" as an empty title.
+  function setName(key: CategoryKey, value: string) {
+    const { [key]: _old, ...rest } = names;
+    onChange({ labels: { ...labels, categoryNames: value ? { ...rest, [key]: value } : rest } as Labels });
   }
-
-  function setCookie(key: CategoryKey, i: number, field: keyof CookieDef, value: string) {
-    const cookies = [...(cats[key]?.cookies ?? [])];
-    cookies[i] = { ...cookies[i], [field]: value };
-    patchCat(key, { cookies });
-  }
-  function addCookie(key: CategoryKey) {
-    patchCat(key, { cookies: [...(cats[key]?.cookies ?? []), { name: "" }] });
-  }
-  function removeCookie(key: CategoryKey, i: number) {
-    patchCat(key, { cookies: (cats[key]?.cookies ?? []).filter((_, j) => j !== i) });
+  function setPurpose(key: CategoryKey, value: string) {
+    const categories = { ...config.categories } as CookieConsentConfig["categories"];
+    categories[key] = { ...categories[key], cookies: categories[key]?.cookies ?? [], description: value || undefined };
+    onChange({ categories });
   }
 
   return (
     <>
-      {ORDER.map(({ key, name }) => {
-        const cat = cats[key] ?? { cookies: [] };
-        const cookies = cat.cookies ?? [];
-        return (
-          <Card key={key}>
-            {key === "necessary" ? (
-              <div className="flex min-h-11 items-center justify-between gap-3">
-                <h2 className="text-base font-semibold">{name}</h2>
-                <Badge tone="ok">Always On</Badge>
-              </div>
-            ) : (
-              <div>
-                <h2 className="text-base font-semibold">{name}</h2>
-                <ToggleRow
-                  label="On before the visitor chooses"
-                  hint="Keep this off where the law asks for consent first."
-                  checked={cat.enabled ?? false}
-                  onChange={(enabled) => patchCat(key, { enabled })}
-                />
-              </div>
-            )}
-            <TextField
-              label="What it is for"
-              value={cat.description ?? ""}
-              placeholder="Leave blank to use the standard wording"
-              onChange={(v) => patchCat(key, { description: v || undefined })}
-            />
-            {cookies.map((ck, i) => (
-              <div key={i} role="group" aria-label={`Cookie ${i + 1}`} className="flex flex-wrap items-end gap-2 border-t border-line pt-4">
-                {COLS.map((c) => (
-                  <label key={c.key} className="min-w-36 flex-1 text-[13px] text-muted">
-                    {c.label}
-                    <input
-                      value={ck[c.key] ?? ""}
-                      placeholder={c.example}
-                      onChange={(e) => setCookie(key, i, c.key, e.target.value)}
-                      className={`${inputClass} mt-1 text-ink`}
-                    />
-                  </label>
-                ))}
-                <Button variant="danger" aria-label={`Remove ${ck.name || "cookie"}`} onClick={() => removeCookie(key, i)}>
-                  Remove
-                </Button>
-              </div>
-            ))}
-            <div className="flex flex-wrap items-center gap-3">
-              <Button variant="outline" onClick={() => addCookie(key)}>Add Cookie</Button>
-              {cookies.length === 0 && <span className="text-muted">No cookies listed yet.</span>}
-            </div>
-          </Card>
-        );
-      })}
+      {CATEGORIES.map(([key, name]) => (
+        <fieldset key={key} className="flex flex-col gap-3 border-t border-line pt-4 first-of-type:border-t-0 first-of-type:pt-0">
+          <legend className="sr-only">{name}</legend>
+          <TextField label={`${name}: name`} value={names[key] ?? ""} placeholder="Standard name" onChange={(v) => setName(key, v)} />
+          <TextField label={`${name}: purpose`} rows={2} value={config.categories?.[key]?.description ?? ""} placeholder="Standard wording" onChange={(v) => setPurpose(key, v)} />
+        </fieldset>
+      ))}
     </>
   );
 }

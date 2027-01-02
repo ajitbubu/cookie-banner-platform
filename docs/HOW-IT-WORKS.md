@@ -41,16 +41,20 @@ flowchart LR
 |---|---|
 | `src/main.tsx` | Mounts `<App>` |
 | `src/App.tsx` | Owns all banner state, the navigation and which screen shows |
-| `src/screens/*Screen.tsx` | One per screen: Websites, Add Website, Banner (accordion + preview), Install, Settings |
+| `src/screens/*Screen.tsx` | One per screen: Websites, Add Website, Overview, Cookies, Rules, Banner (accordion + preview), Install, Settings |
 | `src/pageThemes.ts` | Looks for the sample page behind the banner |
 | `src/lib/checks.ts` | "To do" checks for a banner, and the colors used for contrast |
 | `src/store/banners.ts` | `BannerRecord` type, load/save, new banner, import validation |
 | `src/panels/*Panel.tsx` | One form per section of the config |
 | `src/panels/ui.tsx` | Shared form controls (`Card`, `TextField`, `ToggleRow`, `Choices`, `Segmented`) |
 | `src/presets.ts` | Ready-made themes |
-| `src/templates.ts` | Ready-made banners (theme, position, GPC, category defaults) |
+| `src/laws.ts` | The 15 laws a location rule can follow: wording, defaults, warnings and time zones |
+| `src/lib/services.ts` | Groups cookies into services and moves them between categories |
+| `src/lib/siteRuntime.js` | Runs on the customer's site: picks the visitor's rule and starts the SDK. Copied into the download and shared with the preview |
+| `src/lib/detailedLayout.js` | The Detailed layout. Rearranges what the SDK draws, in the preview and in the download |
+| `src/preview/VisitorBar.tsx` | "A visitor in [place] on a [device]" |
 | `src/lib/contrast.ts` | WCAG contrast calculation |
-| `src/preview/PreviewPane.tsx` | Parent side of the preview: iframe and device/state switches |
+| `src/preview/PreviewPane.tsx` | Parent side of the preview: the iframe and its messages |
 | `src/preview/previewMain.ts` | Iframe side of the preview: runs the SDK |
 | `src/lib/export.ts` | Pure functions that generate the snippets |
 
@@ -79,12 +83,20 @@ interface BannerRecord {
   gtmContainerId?: string;               // builder-only, used by the GTM export
   siteUrl?: string;                      // builder-only, the website it is for
   pageTheme?: PageTheme;                 // builder-only, sample page look in the preview
-  config: Partial<CookieConsentConfig>;  // what the SDK receives
+  layout?: "detailed";                   // builder-only, unset = the SDK's simple bar
+  title?: string; logo?: string;         // builder-only, used by the detailed layout
+  rules: Partial<Record<LawKey, Rule>>;  // one per visitor location: show, start, gpc
+  fallback: LawKey;                      // the rule for everywhere else
+  loose: CookieDef[];                    // builder-only, cookies without a category yet
+  config: Partial<CookieConsentConfig>;  // the SDK config shared by every rule
 }
 ```
 
 Anything the SDK should not see belongs beside `config`, not in it. `gtmContainerId` is the
 example: the SDK does not load GTM, so the ID only feeds the export snippet.
+
+Banners saved before rules existed get one on load: the US rule if every optional category
+started on, otherwise the EU rule.
 
 Records are stored under `cc-builder-banners` as `{ schemaVersion: 1, banners: [...] }`.
 
@@ -107,13 +119,15 @@ its own copy of the data.
 
 | Where | Panel | Edits | Notes |
 |---|---|---|---|
-| Banner | Template | `theme`, `position`, `honorGpc`, each category's default | `applyTemplate` keeps cookie lists and text |
+| Banner | Layout | `layout`, `title`, `logo` | Logo is a data URL, up to 100 KB |
 | Banner | Banner Style | `theme` (`--cc-*` CSS variables) | Presets **replace** the whole theme. Contrast needs 4.5:1 (WCAG AA); unset colors use a copy of the SDK defaults in `lib/checks.ts` |
-| Banner | Banner Text | 5 of the SDK's `labels`, `policyUrl` | A blank field removes the key, so the SDK default applies |
+| Banner | Banner Text | 5 of the SDK's `labels`, `policyUrl` | A blank field removes the key, so the law's wording (`laws.ts`) or the SDK default applies |
+| Banner | Categories | `labels.categoryNames`, each category's `description` | |
 | Banner | Position, Returning Visitors | `position` | Banner edge, and cookie-button corner |
-| Banner | Sample Page | `pageTheme` | Preview only, never exported |
-| Cookies | | `categories` | Necessary is always on. The toggle sets a category's *default* state |
-| Settings | | `name`, `siteUrl`, `honorGpc`, `gtm`, `gtmContainerId` | |
+| Banner | Website Preview | `pageTheme` | Preview only, never exported |
+| Cookies | | `categories[*].cookies`, `loose` | The list informs visitors. It does not block anything |
+| Rules | | `rules`, `fallback` | These set each category's *default* state and `honorGpc` when the config is built |
+| Settings | | `name`, `siteUrl`, `gtm`, `gtmContainerId` | |
 
 SDK options with no form yet: `cookieDomain`, `consentVersion`, `expiryDays`. They can be set
 through an imported file.
@@ -128,7 +142,7 @@ sequenceDiagram
   participant I as previewMain (iframe)
   participant S as SDK
   I-->>P: iframe load event, ready = true
-  P->>I: cc-config {config, state, page} (150 ms debounce)
+  P->>I: cc-config {config, hidden, look, state, page} (150 ms debounce)
   I->>I: check message origin
   I->>I: clear consent cookie, or seed it for "Returning"
   alt first message
@@ -140,7 +154,7 @@ sequenceDiagram
 
 - **Why the cookie is reset:** the SDK reads it to choose between the banner (no consent yet)
   and the floating button (already consented). Resetting it makes each render predictable.
-- **First Visit / Returning** picks which of those you see. Returning seeds a consent record based
+- **First Visit / Preferences / Returning** picks which of those you see. Returning seeds a consent record based
   on each category's default.
 - **Why `update()`:** it avoids flicker and replaying the entry animation on each keystroke.
 - Both sides use the page's own origin, and the iframe ignores messages from any other.
@@ -153,10 +167,21 @@ The Install screen has four tabs, each backed by a pure function in `src/lib/exp
 
 | Tab | Function | Output |
 |---|---|---|
-| Download | `toBundleFile` | `consent-banner.js`: Consent Mode default, the SDK, then `init()` with the config. Upload it and load it first in `<head>`. **Works today** |
+| Download | `toBundleFile` | `consent-banner.js`: Consent Mode default, the SDK, then the visitor's rule and `init()`. Upload it and load it first in `<head>`. **Works today** |
 | CDN Snippet | `toInitSnippet`, or `toGtmHeadSnippet` if a container ID is set | Script tags with the config in `data-config='…'`. Needs the published SDK |
 | Hosted Core | `toPlatformSnippet` | Config in `window.__CC_SITE__`, plus a script tag for the hosted consent core. The URLs are placeholders |
 | Config JSON | `toConfigJson` | The bare config, for calling `CookieConsent.init()` yourself |
+
+Only Download supports rules by location. The other three carry the "everywhere else" rule.
+
+**How a visitor gets a rule** (`siteRuntime.js`): the time zone on their device is matched to a
+law's `zones`; no match means the fallback. This needs no server but can be wrong for travellers
+or unusual settings. A rule can also do two things the SDK cannot: hide the banner and leave only the
+cookie button, and tell Google that cookies start on (never when Global Privacy Control is honored).
+
+**The Detailed layout** (`detailedLayout.js`) depends on the SDK's class names (`.cc-banner`, `.cc-card`…)
+and the order of its buttons, so run the tests after every SDK update. Saving still goes through the SDK:
+Allow Selection opens its window, copies the switches and presses Save before the browser paints.
 
 `onConsent` is a function, so it is removed from every export and must be added in code.
 
@@ -200,7 +225,7 @@ npm run build      # typecheck, then build to dist/
 - `deploy.yml` publishes `main` to GitHub Pages. It is a separate workflow, so it **does not
   wait for tests to pass**.
 
-Tests cover contrast, export, templates, the store and slider parsing. Components and the preview have none.
+Tests cover contrast, export, the location rules in the downloaded file, services, the store and slider parsing. Components and the preview have none.
 
 ## Common changes
 

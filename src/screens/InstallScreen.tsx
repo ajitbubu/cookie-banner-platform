@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from "react";
 import type { ScreenProps } from "../App";
-import { getChecks, type Check } from "../lib/checks";
-import { toBundleFile, toConfigJson, toGtmHeadSnippet, toInitSnippet, toPlatformSnippet } from "../lib/export";
-import { Badge, Button, Card, PageTitle, Segmented } from "../panels/ui";
+import { getChecks } from "../lib/checks";
+import { configFor, toBundleFile, toConfigJson, toGtmHeadSnippet, toInitSnippet, toPlatformSnippet } from "../lib/export";
+import { Button, Card, PageTitle, Segmented } from "../panels/ui";
 import type { BannerRecord } from "../store/banners";
 
 type Way = "download" | "cdn" | "hosted" | "json";
@@ -20,16 +20,19 @@ function save(name: string, content: string, type: string) {
 }
 
 function cdnSnippet(b: BannerRecord): string {
+  const config = configFor(b, b.fallback);
   const gtmId = b.gtmContainerId?.trim();
-  if (!gtmId) return toInitSnippet(b.config);
-  const { head, body } = toGtmHeadSnippet(b.config, gtmId);
+  if (!gtmId) return toInitSnippet(config);
+  const { head, body } = toGtmHeadSnippet(config, gtmId);
   return `<!-- In <head> -->\n${head}\n\n<!-- Top of <body> -->\n${body}`;
 }
 
-export function InstallScreen({ banner, onFix }: ScreenProps & { onFix: (id: Check["id"]) => void }) {
+export function InstallScreen({ banner, onOverview }: ScreenProps & { onOverview: () => void }) {
   const [way, setWay] = useState<Way>("download");
   const [failed, setFailed] = useState(false);
-  const checks = getChecks(banner);
+  const blocked = getChecks(banner).some((c) => !c.ok && c.tone === "bad");
+  // The snippets below carry one rule only. They are not usable until the SDK or a host supports more.
+  const config = configFor(banner, banner.fallback);
 
   async function download() {
     setFailed(false);
@@ -39,7 +42,7 @@ export function InstallScreen({ banner, onFix }: ScreenProps & { onFix: (id: Che
         import("@ajitbubu/cookie-banner-sdk/dist/cookie-consent.global.js?raw"),
         import("@ajitbubu/cookie-banner-sdk/dist/cc-bootstrap.global.js?raw"),
       ]);
-      save(FILE, toBundleFile(banner.config, { sdk: sdk.default, bootstrap: bootstrap.default }), "text/javascript");
+      save(FILE, toBundleFile(banner, { sdk: sdk.default, bootstrap: bootstrap.default }), "text/javascript");
     } catch {
       setFailed(true);
     }
@@ -48,22 +51,12 @@ export function InstallScreen({ banner, onFix }: ScreenProps & { onFix: (id: Che
   return (
     <>
       <PageTitle title="Install" sub={`Put this banner on ${banner.siteUrl || "your website"}.`} />
-      <Card title="Before you install" sub="You can install at any time, but fix these first if you can.">
-        <ul className="-mx-5 -mb-5">
-          {checks.map((c) => (
-            <li key={c.id} className="flex min-h-14 items-center justify-between gap-4 border-t border-line px-5 py-2">
-              <span>
-                <span className="block font-medium">{c.text}</span>
-                <span className="text-muted">{c.why}</span>
-              </span>
-              <span className="flex shrink-0 items-center gap-3">
-                {!c.ok && <Button variant="link" onClick={() => onFix(c.id)}>{c.todo}</Button>}
-                <Badge tone={c.ok ? "ok" : c.tone}>{c.ok ? "Passed" : "To Do"}</Badge>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </Card>
+      {blocked && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-card bg-bad-bg p-5 text-bad-ink">
+          <span>Fix the red items on Overview before you download the banner.</span>
+          <Button variant="outline" className="text-ink" onClick={onOverview}>Open Overview</Button>
+        </div>
+      )}
       <Card title="Choose how to install">
         <div>
           <Segmented<Way>
@@ -82,8 +75,8 @@ export function InstallScreen({ banner, onFix }: ScreenProps & { onFix: (id: Che
           <>
             <ol className="flex list-decimal flex-col gap-4 pl-5">
               <li>
-                <p>Download the banner file. It holds the SDK and all your settings.</p>
-                <Button className="mt-2" onClick={download}>Download {FILE}</Button>
+                <p>Download the banner file. It holds the SDK, all your settings and the rule for each location.</p>
+                <Button className="mt-2" disabled={blocked} onClick={download}>Download {FILE}</Button>
                 {failed && <p role="alert" className="mt-2 text-bad-ink">The file could not be created. Reload the page and try again.</p>}
               </li>
               <li>Upload it to the top folder of your website.</li>
@@ -104,13 +97,14 @@ export function InstallScreen({ banner, onFix }: ScreenProps & { onFix: (id: Che
         {way === "hosted" && (
           <>
             <Notice>Not available yet. The addresses in this code are placeholders for your own consent platform.</Notice>
-            <Code text={toPlatformSnippet(banner.config, { siteKey: banner.id })} />
+            <Code text={toPlatformSnippet(config, { siteKey: banner.id })} />
           </>
         )}
         {way === "json" && (
           <>
-            <p>For developers: pass this object to CookieConsent.init().</p>
-            <Code text={toConfigJson(banner.config)} />
+            {banner.layout && <Notice>This uses the Simple layout. The Detailed layout needs the Download install.</Notice>}
+            <p>For developers: pass this object to CookieConsent.init(). It holds the rule for everywhere else only. Use Download for rules by location.</p>
+            <Code text={toConfigJson(config)} />
           </>
         )}
       </Card>

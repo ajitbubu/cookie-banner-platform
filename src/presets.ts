@@ -7,6 +7,11 @@ export interface Preset {
 
 export const PRESETS: Preset[] = [
   {
+    id: "data-safeguard",
+    name: "Data Safeguard",
+    theme: { "--cc-bg": "#ffffff", "--cc-fg": "#2a3547", "--cc-accent": "#086de8", "--cc-accent-fg": "#ffffff", "--cc-border": "#e5eaf0", "--cc-surface": "#f7f8fa", "--cc-radius": "10px" },
+  },
+  {
     id: "light",
     name: "Light",
     theme: { "--cc-bg": "#ffffff", "--cc-fg": "#111827", "--cc-accent": "#2563eb", "--cc-accent-fg": "#ffffff", "--cc-radius": "10px" },

@@ -31,7 +31,9 @@ for u in $APP $SITE; do curl -s --retry 20 --retry-delay 1 --retry-connrefused -
 wait_for "app opens" "document.querySelector('form input')"
 js "(()=>{const i=document.querySelector('form input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,'www.example.com');i.dispatchEvent(new Event('input',{bubbles:true}))})()" >/dev/null
 js "document.querySelector('button[type=submit]').click()" >/dev/null
-wait_for "banner created" "document.querySelector('iframe')"
+wait_for "visitors step opens" "document.querySelector('iframe')"
+js "[...document.querySelectorAll('button')].find(b=>b.textContent==='Create Banner').click()" >/dev/null
+wait_for "banner created" "[...document.querySelectorAll('h1')].some(h=>h.textContent==='Edit the banner')"
 js "(()=>{const o=URL.createObjectURL;URL.createObjectURL=b=>{b.text().then(t=>window.__file=btoa(t));return o.call(URL,b)};[...document.querySelectorAll('nav button')].find(b=>b.textContent==='Install').click()})()" >/dev/null
 wait_for "install screen opens" "[...document.querySelectorAll('button')].some(b=>/^Download consent/.test(b.textContent))"
 js "[...document.querySelectorAll('button')].find(b=>/^Download consent/.test(b.textContent)).click()" >/dev/null

@@ -1,12 +1,13 @@
 import { useRef } from "react";
-import { getChecks } from "../lib/checks";
-import { Badge, Button, PageTitle } from "../panels/ui";
+import { getChecks, type Check } from "../lib/checks";
+import { Badge, Button, DataTable, PageTitle, RowButton } from "../panels/ui";
 import type { BannerRecord } from "../store/banners";
 
 export function WebsitesScreen({
   banners,
   importError,
   onOpen,
+  onFix,
   onAdd,
   onDelete,
   onImport,
@@ -14,16 +15,24 @@ export function WebsitesScreen({
   banners: BannerRecord[];
   importError: string | null;
   onOpen: (id: string) => void;
+  onFix: (id: string, check: Check["id"]) => void;
   onAdd: () => void;
   onDelete: (id: string) => void;
   onImport: (f: File) => void;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
+  const todoOf = (b: BannerRecord) => getChecks(b).filter((c) => !c.ok);
+  // The most serious open item of each website.
+  const attention = banners.flatMap((b) => {
+    const todo = todoOf(b);
+    const top = todo.find((c) => c.tone === "bad") ?? todo[0];
+    return top ? [{ b, top }] : [];
+  });
   return (
     <>
       <PageTitle
         title="Websites"
-        sub="Every website you have a banner for, and what each one still needs."
+        sub="Every website that uses your banner, and what each one needs from you."
         action={
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => fileInput.current?.click()}>Import</Button>
@@ -44,35 +53,45 @@ export function WebsitesScreen({
         }}
       />
       {importError && <p role="alert" className="rounded-lg bg-bad-bg p-3 text-bad-ink">{importError}</p>}
-      <ul className="overflow-hidden rounded-card border border-line bg-white">
-        {banners.map((b) => {
-          const todo = getChecks(b).filter((c) => !c.ok);
-          return (
-            <li key={b.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-5 py-2.5 first:border-t-0">
-              <span className="min-w-0 flex-1 basis-52">
+      {attention.length > 0 && (
+        <section className="overflow-hidden rounded-card border border-line bg-white">
+          <h2 className="px-5 py-4 text-base font-semibold">Needs your attention</h2>
+          {attention.map(({ b, top }) => (
+            <RowButton key={b.id} text={b.name} why={top.why} onClick={() => onFix(b.id, top.id)} badge={<Badge tone={top.tone}>{top.todo}</Badge>} />
+          ))}
+        </section>
+      )}
+      <DataTable
+        columns={["Website", "Banner", "Locations", "Edited", ""]}
+        rows={banners.map((b) => {
+          const todo = todoOf(b);
+          const places = Object.keys(b.rules).length;
+          return {
+            key: b.id,
+            cells: [
+              <span className="min-w-0 max-md:text-right">
                 <strong className="block font-semibold break-words">{b.name}</strong>
-                <span className="text-muted break-words">
-                  {b.siteUrl ? `${b.siteUrl} · ` : ""}Edited {new Date(b.updatedAt).toLocaleDateString()}
-                </span>
-              </span>
-              <Badge tone={todo.some((c) => c.tone === "bad") ? "bad" : todo.length ? "warn" : "ok"}>
-                {todo.length ? `${todo.length} to Do` : "Ready"}
-              </Badge>
-              <Button variant="link" aria-label={`Open ${b.name}`} className="px-2" onClick={() => onOpen(b.id)}>Open</Button>
-              <Button
-                variant="danger"
-                aria-label={`Delete ${b.name}`}
-                className="px-2"
-                onClick={() => {
-                  if (window.confirm(`Delete "${b.name}"? This can't be undone.`)) onDelete(b.id);
-                }}
-              >
-                Delete
-              </Button>
-            </li>
-          );
+                {b.siteUrl && b.siteUrl !== b.name && <span className="break-words text-muted">{b.siteUrl}</span>}
+              </span>,
+              <Badge tone={todo.some((c) => c.tone === "bad") ? "bad" : todo.length ? "warn" : "ok"}>{todo.length ? `${todo.length} to Do` : "Ready"}</Badge>,
+              `${places} ${places === 1 ? "location" : "locations"}`,
+              new Date(b.updatedAt).toLocaleDateString(),
+              <span className="flex gap-4">
+                <Button variant="link" aria-label={`Open ${b.name}`} onClick={() => onOpen(b.id)}>Open</Button>
+                <Button
+                  variant="danger"
+                  aria-label={`Delete ${b.name}`}
+                  onClick={() => {
+                    if (window.confirm(`Delete "${b.name}"? This can't be undone.`)) onDelete(b.id);
+                  }}
+                >
+                  Delete
+                </Button>
+              </span>,
+            ],
+          };
         })}
-      </ul>
+      />
     </>
   );
 }

@@ -6,13 +6,16 @@ const FIELDS: { key: keyof Labels; label: string; placeholder: string; rows?: nu
   { key: "acceptAll", label: "Accept button", placeholder: "Accept All" },
   { key: "rejectAll", label: "Reject button", placeholder: "Reject All" },
   { key: "preferences", label: "Preferences button", placeholder: "Preferences" },
+  { key: "savePreferences", label: "Save choices button", placeholder: "Save Preferences" },
   { key: "modalTitle", label: "Preferences title", placeholder: "Cookie Preferences" },
 ];
 
 export function TextPanel({
   config,
+  defaults,
   onChange,
 }: {
+  defaults: Partial<Labels>; // wording the current visitor's law uses when a field is blank
   config: Partial<CookieConsentConfig>;
   onChange: (patch: Partial<CookieConsentConfig>) => void;
 }) {
@@ -31,7 +34,7 @@ export function TextPanel({
           label={f.label}
           rows={f.rows}
           value={(labels[f.key] as string) ?? ""}
-          placeholder={f.placeholder}
+          placeholder={(defaults[f.key] as string) ?? f.placeholder}
           onChange={(v) => set(f.key, v)}
         />
       ))}

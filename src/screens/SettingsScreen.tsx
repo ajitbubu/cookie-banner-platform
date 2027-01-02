@@ -19,14 +19,6 @@ export function SettingsScreen({ banner, onConfig, onMeta }: ScreenProps) {
           {badAddress && <p role="alert" className="mt-1 text-bad-ink">Enter an address like www.example.com.</p>}
         </div>
       </Card>
-      <Card title="Privacy">
-        <ToggleRow
-          label="Respect browser privacy signals"
-          hint="Turn marketing off by default for visitors who send Global Privacy Control."
-          checked={config.honorGpc ?? true}
-          onChange={(honorGpc) => onConfig({ honorGpc })}
-        />
-      </Card>
       <Card title="Google tags" sub="Tell Google what each visitor allowed.">
         <ToggleRow
           label="Google Consent Mode v2"

@@ -1,4 +1,5 @@
-import type { CookieConsentConfig } from "@ajitbubu/cookie-banner-sdk";
+import type { CookieConsentConfig, CookieDef } from "@ajitbubu/cookie-banner-sdk";
+import { LAWS, newRule, type LawKey, type Rule } from "../laws";
 import type { PageTheme } from "../pageThemes";
 
 // A saved banner = builder metadata + the SDK config it produces.
@@ -9,7 +10,39 @@ export interface BannerRecord {
   gtmContainerId?: string; // builder-only, for the export snippet
   siteUrl?: string; // builder-only, the website this banner is for
   pageTheme?: PageTheme; // builder-only, look of the sample page in the preview
+  layout?: "detailed"; // builder-only, unset means the SDK's own simple bar
+  title?: string; // heading in the detailed layout
+  logo?: string; // data: URL, shown in the detailed layout
+  rules: Partial<Record<LawKey, Rule>>; // one per visitor location
+  fallback: LawKey; // the rule for everywhere else
+  loose: CookieDef[]; // builder-only, cookies that still need a category
   config: Partial<CookieConsentConfig>;
+}
+
+/**
+ * Fill in rules for banners saved before rules existed. One that started every optional
+ * cookie on becomes the US opt-out rule; anything else gets the stricter opt-in rule.
+ */
+function withRules(b: Omit<BannerRecord, "rules" | "fallback" | "loose"> & Partial<BannerRecord>): BannerRecord {
+  const rules: BannerRecord["rules"] = {};
+  for (const { key } of LAWS) {
+    const r = b.rules?.[key];
+    if (r && typeof r === "object") rules[key] = { show: r.show !== false, start: r.start === true, gpc: r.gpc !== false };
+  }
+  let keys = Object.keys(rules) as LawKey[];
+  if (!keys.length) {
+    const c = b.config.categories;
+    const on = [c?.analytics, c?.functional, c?.marketing].every((x) => x?.enabled);
+    const key = on ? "us" : "gdpr";
+    rules[key] = { ...newRule(key), gpc: b.config.honorGpc ?? true };
+    keys = [key];
+  }
+  return {
+    ...b,
+    rules,
+    fallback: b.fallback && rules[b.fallback] ? b.fallback : keys[0],
+    loose: Array.isArray(b.loose) ? b.loose.filter((c) => typeof c?.name === "string") : [],
+  };
 }
 
 // Versioned envelope so a future record-shape change can migrate, not corrupt.
@@ -78,7 +111,7 @@ export function loadBanners(): BannerRecord[] {
       `[builder] dropped ${env.banners.length - valid.length} malformed banner record(s).`,
     );
   }
-  return valid;
+  return valid.map(withRules);
 }
 
 /** Persist banners. Falls back to in-memory (this session only) if blocked. */
@@ -99,6 +132,9 @@ export function newBanner(name: string): BannerRecord {
     id: crypto.randomUUID(),
     name,
     updatedAt: new Date().toISOString(),
+    rules: { dpdp: newRule("dpdp") },
+    fallback: "dpdp",
+    loose: [],
     config: {
       cookieName: "cc_consent",
       categories: {
@@ -122,13 +158,20 @@ export function parseImportedBanner(json: string): BannerRecord | null {
   if (typeof parsed !== "object" || parsed === null) return null;
   const r = parsed as Partial<BannerRecord>;
   if (typeof r.config !== "object" || r.config === null) return null;
-  return {
+  return withRules({
     // Always mint a fresh id — importing a previously-exported banner must not
     // collide with the original (duplicate ids break selection + React keys).
     id: crypto.randomUUID(),
     name: typeof r.name === "string" ? r.name : "Imported banner",
     updatedAt: new Date().toISOString(),
     gtmContainerId: typeof r.gtmContainerId === "string" ? r.gtmContainerId : undefined,
+    siteUrl: typeof r.siteUrl === "string" ? r.siteUrl : undefined,
+    layout: r.layout === "detailed" ? r.layout : undefined,
+    title: typeof r.title === "string" ? r.title : undefined,
+    logo: typeof r.logo === "string" && r.logo.startsWith("data:image/") ? r.logo : undefined,
+    rules: r.rules,
+    fallback: r.fallback,
+    loose: r.loose,
     config: r.config as Partial<CookieConsentConfig>,
-  };
+  });
 }

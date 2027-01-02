@@ -2,7 +2,7 @@
 
 ## What this is
 A client-only React + Vite visual builder for cookie consent banners ("Consent Studio").
-You edit theme / text / categories / GTM / positioning / templates, **live-preview the real
+You edit theme / text / categories / GTM / positioning / rules by location, **live-preview the real
 SDK** in an origin-verified iframe, and export an install snippet. No backend, no accounts;
 banners persist in `localStorage`.
 
@@ -39,7 +39,7 @@ lint does not run today. Typecheck + tests are the gate.
 
 ## Testing
 - Framework: **vitest** (happy-dom). Tests live in `test/*.test.ts`.
-- Prefer pure, testable functions (e.g. `src/templates.ts` `applyTemplate`, `src/lib/export.ts`)
+- Prefer pure, testable functions (e.g. `src/lib/services.ts` `setService`, `src/lib/export.ts`)
   with unit tests over logic embedded in components.
 
 ## Architecture / conventions
@@ -48,17 +48,19 @@ lint does not run today. Typecheck + tests are the gate.
   Its types are the source of truth for the config model (`CookieConsentConfig`,
   `CategoryKey`, `CookieDef`). Import types from the package; never redeclare them.
 - State: `src/store/banners.ts` — versioned localStorage envelope, autosave, fail-safe load.
-- Screens: `src/screens/*` (Websites, Add Website, Banner, Install, Settings); `App.tsx` owns
+- Screens: `src/screens/*` (Websites, Add Website, Overview, Cookies, Rules, Banner, Install, Settings); `App.tsx` owns
   state + navigation. Panels: `src/panels/*` edit slices of the config inside the screens.
 - `BannerRecord.siteUrl` and `pageTheme` are builder-only (preview/list); never export them.
 - Preview: `src/preview/*` — real SDK in an iframe via origin-verified `postMessage` + `update()`.
 - Export: `src/lib/export.ts` — init snippet, GTM `<head>` block, config JSON, and the
   **platform** thin-stub snippet (`toPlatformSnippet`). `toBundleFile` builds the
   self-hosted `consent-banner.js` (the one install that works today). UI: `InstallScreen.tsx`.
-- Templates: `src/templates.ts` + `src/panels/TemplatesPanel.tsx` — the banner inventory;
-  `applyTemplate` is non-destructive to cookie lists.
+- Rules by location: `src/laws.ts` (approved legal wording, English only) + `BannerRecord.rules`.
+  `src/lib/siteRuntime.js` applies them on the customer's site and in the preview; it is copied
+  into `consent-banner.js` as text, so keep it import-free.
 - The SDK has **no banner-layout field** (only `position`: top/bottom + button corner).
-  Layout variants (bar/box/modal/slide-in) would require changes in the `cookie-sdk` repo.
+  `BannerRecord.layout: "detailed"` is ours: `src/lib/detailedLayout.js` rearranges the SDK's DOM
+  (also copied as text, so import-free). Other variants (box/modal/slide-in) belong in `cookie-sdk`.
 
 ## State (`src/store/banners.ts`)
 

@@ -9,7 +9,7 @@ export function Button({
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "outline" | "link" | "danger" }) {
   const look = {
-    primary: "rounded-btn bg-primary px-4 text-white hover:brightness-95",
+    primary: "rounded-btn bg-primary px-4 text-white enabled:hover:brightness-95 disabled:opacity-50",
     outline: "rounded-btn border border-line bg-white px-4 hover:bg-page",
     link: "text-primary hover:underline",
     danger: "text-bad-ink hover:underline",
@@ -26,6 +26,64 @@ export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
     bad: "bg-bad-bg text-bad-ink",
   }[tone];
   return <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${look}`}>{children}</span>;
+}
+
+export function Select<T extends string>({
+  label,
+  value,
+  onChange,
+  options,
+  className = "",
+}: {
+  label: string;
+  value: T | "";
+  onChange: (v: T) => void;
+  options: [T, string][];
+  className?: string;
+}) {
+  return (
+    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as T)} className={`${inputClass} text-ink ${className}`}>
+      {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
+    </select>
+  );
+}
+
+/** A full-width row that opens something, with its state on the right. */
+export function RowButton({ text, why, badge, onClick }: { text: string; why: string; badge?: ReactNode; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="flex min-h-14 w-full items-center justify-between gap-4 border-t border-line px-5 py-2 text-left -outline-offset-2 hover:bg-page">
+      <span className="min-w-0">
+        <span className="block font-medium break-words">{text}</span>
+        <span className="break-words text-muted">{why}</span>
+      </span>
+      {badge}
+    </button>
+  );
+}
+
+/** Table on wide screens, stacked label/value rows on phones. */
+export function DataTable({ columns, rows }: { columns: string[]; rows: { key: string; cells: ReactNode[] }[] }) {
+  return (
+    <div className="overflow-hidden rounded-card border border-line bg-white">
+      <table className="w-full text-left max-md:block">
+        <thead className="bg-page/50 text-xs uppercase max-md:hidden">
+          <tr>{columns.map((c, i) => <th key={i} scope="col" className="h-10 px-4 font-medium">{c || <span className="sr-only">Actions</span>}</th>)}</tr>
+        </thead>
+        <tbody className="max-md:block">
+          {rows.map((r) => (
+            <tr key={r.key} className="border-t border-line max-md:block max-md:px-4 max-md:py-3 max-md:first:border-t-0">
+              {r.cells.map((cell, i) => (
+                <td key={i} className="h-14 px-4 max-md:flex max-md:h-auto max-md:min-h-8 max-md:items-center max-md:justify-between max-md:gap-4 max-md:px-0">
+                  {columns[i] && <span aria-hidden className="shrink-0 text-[13px] text-muted md:hidden">{columns[i]}</span>}
+                  {cell}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 export function PageTitle({ title, sub, action }: { title: string; sub: string; action?: ReactNode }) {
